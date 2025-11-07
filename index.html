@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <title>북촌 4.3 WebAR (GPS Free) 작동 데모</title>
+    <script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
+    <script src="https://raw.githack.com/AR-js-org/AR.js/master/aframe/build/aframe-ar.min.js"></script>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        #loading-screen {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8); color: white;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            font-size: 1.2em; z-index: 9999; text-align: center;
+        }
+        #message-box {
+            position: fixed; top: 10px; left: 50%; transform: translateX(-50%);
+            background: rgba(0,0,0,0.7); color: white; padding: 8px 15px;
+            border-radius: 5px; font-size: 0.9em; z-index: 1000;
+        }
+        #mission-panel {
+            position: fixed; bottom: 0; left: 0; width: 100%;
+            background: rgba(0, 0, 0, 0.85); color: white;
+            padding: 15px; box-sizing: border-box;
+            display: none; /* 초기에는 숨김 */
+            flex-direction: column; align-items: center;
+            animation: slideUp 0.5s forwards;
+            z-index: 1000;
+        }
+        #mission-panel h3 { margin-top: 0; color: #FFD700; }
+        #mission-panel p { margin-bottom: 10px; text-align: center; line-height: 1.4; }
+        #mission-panel input {
+            width: 80%; max-width: 300px; padding: 8px; margin-bottom: 10px;
+            border: 1px solid #ccc; border-radius: 4px; font-size: 1em;
+        }
+        #mission-panel button {
+            background-color: #4CAF50; color: white; padding: 10px 20px;
+            border: none; border-radius: 5px; cursor: pointer; font-size: 1em;
+            transition: background-color 0.3s ease;
+        }
+        #mission-panel button:hover { background-color: #45a049; }
+
+        @keyframes slideUp {
+            from { transform: translateY(100%); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+    </style>
+</head>
+<body style='margin : 0px; overflow: hidden;'>
+
+    <div id="loading-screen">
+        <p>카메라를 로딩 중...</p>
+        <p>카메라 권한을 허용해 주세요. (HTTPS 환경 필수)</p>
+    </div>
+
+    <div id="message-box">
+        AR 준비 중...
+    </div>
+
+    <a-scene
+        vr-mode-ui="enabled: false"
+        embedded
+        arjs="sourceType: webcam; debugUIEnabled: false; detectionMode: mono; videoTexture: true; maxDetectionRate: 60; canvasWidth: 1280; canvasHeight: 720;"
+        
+        loading-screen="dotsColor: white; backgroundColor: black;"
+    >
+        <a-assets>
+            <a-asset-item id="camellia-model" src="https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Models/master/2.0/Flower/glTF/Flower.gltf"></a-asset-item>
+        </a-assets>
+
+        <a-entity
+            id="camellia-ar"
+            gltf-model="#camellia-model"
+            scale="0.3 0.3 0.3" /* 크기 조절 */
+            position="0 0 -1" /* 카메라 바로 앞에 약 1미터 거리에 고정 배치 */
+            rotation="0 0 0" /* 회전 초기화 */
+            visible="false" /* 초기에는 숨김 */
+            class="ar-object" /* 클래스 추가 (JS에서 사용) */
+        ></a-entity>
+
+        <a-text
+            value="[ 비극의 그림자 ]\n북촌의 침묵"
+            color="#FF6347" /* 토마토 색상으로 비극 강조 */
+            align="center"
+            width="2" /* 텍스트 너비 조절 */
+            position="0 0.8 -1.2" /* 동백꽃보다 약간 위, 뒤에 배치 */
+            rotation="0 0 0" /* 회전 초기화 */
+            visible="false" /* 초기에는 숨김 */
+            class="ar-object" /* 클래스 추가 (JS에서 사용) */
+        ></a-text>
+
+        <a-camera>
+            <a-entity camera></a-entity>
+        </a-camera>
+
+    </a-scene>
+
+    <div id="mission-panel">
+        <h3 id="mission-title"></h3>
+        <p id="mission-question"></p>
+        <input type="text" id="mission-input" placeholder="여기에 답변을 입력하세요...">
+        <button id="mission-submit-button">그림자 획득</button>
+    </div>
+
+    <script>
+        const loadingScreen = document.getElementById('loading-screen');
+        const messageBox = document.getElementById('message-box');
+        const missionPanel = document.getElementById('mission-panel');
+        const missionTitle = document.getElementById('mission-title');
+        const missionQuestion = document.getElementById('mission-question');
+        const missionInput = document.getElementById('mission-input');
+        const missionSubmitButton = document.getElementById('mission-submit-button');
+
+        const arObjects = document.querySelectorAll('.ar-object'); // AR 객체들을 가져옴
+        let missionCompleted = false; // 미션 완료 여부 플래그
+
+        // A-Scene이 로드 완료되었을 때 (카메라 준비 완료)
+        document.querySelector('a-scene').addEventListener('loaded', function () {
+            loadingScreen.style.display = 'none'; // 로딩 화면 숨김
+            messageBox.textContent = "카메라 준비 완료! AR 객체가 나타났습니다.";
+
+            // AR 객체들을 보이게 설정
+            arObjects.forEach(obj => obj.setAttribute('visible', true));
+
+            // 미션 패널 자동으로 활성화
+            setTimeout(() => {
+                startMission();
+            }, 2000); // 2초 후 미션 시작
+        });
+
+        // AR.js의 카메라 오류 처리 (카메라 권한 거부 등)
+        document.querySelector('a-scene').addEventListener('arjs-error', function (evt) {
+            loadingScreen.style.display = 'none';
+            messageBox.textContent = "카메라 오류 발생! 카메라 권한을 허용했는지, HTTPS 환경인지 확인하세요.";
+            console.error("AR.js Error:", evt.detail);
+        });
+
+        function startMission() {
+            if (missionCompleted) return; // 이미 미션을 완료했으면 다시 시작하지 않음
+
+            missionTitle.textContent = "[북촌의 침묵] 그림자 획득 미션";
+            missionQuestion.textContent = "4.3 사건이 제주에 남긴 가장 큰 교훈은 무엇일까요?";
+            missionInput.value = ''; // 입력창 초기화
+            missionPanel.style.display = 'flex';
+            messageBox.textContent = "미션이 활성화되었습니다. 답변을 입력하세요.";
+        }
+
+        // 미션 제출 버튼 클릭 이벤트
+        missionSubmitButton.addEventListener('click', () => {
+            const userAnswer = missionInput.value.trim();
+
+            if (userAnswer.length > 0) { // 답변이 입력되었는지 확인
+                missionCompleted = true; // 미션 완료 처리
+                missionPanel.style.display = 'none';
+
+                // AR 객체들을 화면에서 사라지게 함 (획득 완료 시)
+                arObjects.forEach(obj => obj.setAttribute('visible', false));
+                
+                messageBox.textContent = "축하합니다! [북촌의 침묵] 그림자 조각 획득 성공!";
+                alert('축하합니다! [북촌의 침묵] 그림자 조각 획득 성공!\n(발표를 위한 데모가 완료되었습니다.)');
+
+            } else {
+                alert('답변을 입력해야 그림자를 획득할 수 있습니다!');
+            }
+        });
+
+    </script>
+</body>
+</html>
